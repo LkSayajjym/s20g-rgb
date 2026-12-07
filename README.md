@@ -6,7 +6,7 @@ Controle completo do RGB do SSD **XPG Spectrix S20G** no Linux, sem o software o
 App desktop em **Flutter** com barra de título nativa do GNOME, mais um processo auxiliar em
 **Dart** que fala com o SSD direto pelo kernel (`NVME_IOCTL_ADMIN_CMD`).
 
-> ⚠️ Projeto não oficial, feito por engenharia reversa. Sem relação com XPG/ADATA, ENE ou ASUS.
+> ⚠️ Projeto não oficial. Sem relação com XPG/ADATA, ENE ou ASUS.
 > Use por sua conta e risco — leia [Segurança](#segurança) antes.
 
 ## O que o app faz
