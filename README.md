@@ -12,8 +12,9 @@ App desktop em **Flutter** com barra de título nativa do GNOME, mais um process
 ## O que o app faz
 
 **Cores**
-- Cor fixa nos **8 LEDs** de uma vez ou **LED por LED** (modo "Individual"; Ctrl+clique soma LEDs à seleção).
-- Editor de cor com **matiz, saturação e brilho**, **R, G e B** (0–255), campo **hex** e paleta rápida.
+- Cor fixa nos **8 LEDs** de uma vez ou **LED por LED** (modo "Individual"; Ctrl+clique soma ou tira LEDs da seleção).
+- Editor de cor com **matiz, saturação e brilho**, **R, G e B** (0–255), campo **hex** (6 ou 3 dígitos;
+  confirma com Enter ou ao clicar fora) e paleta rápida.
 
 **Efeitos** — os 13 efeitos de hardware do chip, mais o modo direto:
 
@@ -41,8 +42,9 @@ App desktop em **Flutter** com barra de título nativa do GNOME, mais um process
 - **Aplicar** manualmente ou ligar **"Aplicar enquanto edita"** (começa sempre desligado).
 - **Desligar** os LEDs com um clique.
 - **Lembra o último estado aplicado** (`~/.config/s20g_rgb/state.json`) e mostra ao abrir.
-- **Restaurar ao ligar o PC**: instala um serviço do systemd (`s20g-rgb.service`) que reaplica o
-  estado salvo no boot. Desligar a opção remove o serviço e os arquivos.
+- **Restaurar ao ligar o PC**: instala um serviço do systemd (`s20g-rgb.service`) que reaplica no
+  boot a **última cor aplicada com sucesso** (é preciso ter aplicado uma cor antes de ativar).
+  Desligar a opção remove o serviço e os arquivos.
 - Pede a senha **uma vez** (via `pkexec`) e mantém o acesso enquanto o app está aberto.
 - Reconhece o SSD pelo modelo e pelo controlador (`XPG SPECTRIX S20G`, Realtek `10ec:5765`);
   outros SSDs são recusados.
@@ -70,7 +72,8 @@ sudo ./install.sh      # para remover: sudo ./uninstall.sh
 ```
 
 Os dois instalam em `/opt/s20g-rgb`, com atalho no menu, ícone e uma regra do polkit para o
-pedido de senha. Confira os arquivos com o `SHA256SUMS` da release.
+pedido de senha. Use um ou outro: o `install.sh` e o `uninstall.sh` recusam rodar se o app foi
+instalado pelo `.deb`. Confira os arquivos com o `SHA256SUMS` da release.
 
 ## Requisitos
 
@@ -95,7 +98,8 @@ Para testar sem o SSD (chip simulado):
 S20G_FAKE=1 ./build/linux/x64/release/bundle/s20g_rgb
 ```
 
-Testes do protocolo: `flutter test`.
+Testes: `flutter test` (protocolo com chip simulado, busca do SSD no sysfs, validação do estado e
+o helper rodando em modo simulado com entradas inválidas).
 
 Gerar os pacotes de release (saem em `dist/`):
 
@@ -105,15 +109,13 @@ packaging/package.sh
 
 ## Linha de comando
 
-Script Python independente, sem dependências:
-
-O script usa `/dev/nvme0` por padrão (veja qual é o seu com `cat /sys/class/nvme/nvme*/model`).
+Script Python independente, sem dependências. Ele localiza o S20G sozinho (pelo modelo e pelo
+controlador) e recusa qualquer outro SSD; todos os argumentos são validados antes de enviar algo.
 
 ```bash
 sudo python3 tools/s20g_cor.py 0 0 255                # azul fixo
 sudo python3 tools/s20g_cor.py 255 0 0 breathing 1    # efeito, velocidade
 sudo python3 tools/s20g_cor.py 0 0 0 rainbow 0 1      # efeito, velocidade, direção
-sudo python3 tools/s20g_cor.py 0 0 255 /dev/nvme1     # se o S20G não for o nvme0
 ```
 
 O helper também reaplica o estado salvo em `/etc/s20g-rgb.json` (é o que o serviço de boot usa).
@@ -148,7 +150,7 @@ Detalhes completos em [docs/PROTOCOL.md](docs/PROTOCOL.md).
 | `linux/runner/my_application.cc` | Janela GTK e barra de título nativa |
 | `tools/s20g_cor.py` | Versão em linha de comando (Python) |
 | `packaging/` | Ícone, atalho do menu, regra do polkit e scripts que geram o `.deb` e o `.tar.gz` |
-| `test/` | Testes do protocolo com chip simulado |
+| `test/` | Testes do protocolo, da busca do SSD e do helper (chip simulado) |
 
 ## Segurança
 
