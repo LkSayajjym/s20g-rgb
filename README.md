@@ -47,6 +47,30 @@ App desktop em **Flutter** com barra de título nativa do GNOME, mais um process
 - Reconhece o SSD pelo modelo e pelo controlador (`XPG SPECTRIX S20G`, Realtek `10ec:5765`);
   outros SSDs são recusados.
 
+## Instalar
+
+Baixe o pacote na página de [Releases](https://github.com/LkSayajjym/s20g-rgb/releases).
+
+**Ubuntu / Debian (`.deb`)**
+
+```bash
+sudo apt install ./s20g-rgb_1.0.0_amd64.deb
+```
+
+Depois é só procurar **S20G RGB** no menu de apps (ou rodar `s20g-rgb`).
+Para remover: `sudo apt remove s20g-rgb` — também apaga o serviço de inicialização, se ativado.
+
+**Outras distros (`.tar.gz`)**
+
+```bash
+tar -xzf s20g-rgb-1.0.0-linux-x64.tar.gz
+cd s20g-rgb-1.0.0-linux-x64
+sudo ./install.sh      # para remover: sudo ./uninstall.sh
+```
+
+Os dois instalam em `/opt/s20g-rgb`, com atalho no menu, ícone e uma regra do polkit para o
+pedido de senha. Confira os arquivos com o `SHA256SUMS` da release.
+
 ## Requisitos
 
 - Linux com GNOME (testado no Ubuntu 26.10, Wayland).
@@ -71,6 +95,12 @@ S20G_FAKE=1 ./build/linux/x64/release/bundle/s20g_rgb
 ```
 
 Testes do protocolo: `flutter test`.
+
+Gerar os pacotes de release (saem em `dist/`):
+
+```bash
+packaging/package.sh
+```
 
 ## Linha de comando
 
@@ -110,6 +140,7 @@ Detalhes completos em [docs/PROTOCOL.md](docs/PROTOCOL.md).
 | `bin/s20g_helper.dart` | Helper que roda como root; também instala o serviço de boot |
 | `linux/runner/my_application.cc` | Janela GTK e barra de título nativa |
 | `tools/s20g_cor.py` | Versão em linha de comando (Python) |
+| `packaging/` | Ícone, atalho do menu, regra do polkit e scripts que geram o `.deb` e o `.tar.gz` |
 | `test/` | Testes do protocolo com chip simulado |
 
 ## Segurança

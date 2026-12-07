@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E2E2E"/>
+      <stop offset="1" stop-color="#181818"/>
+    </linearGradient>
+    <linearGradient id="rgb" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF2A3A"/>
+      <stop offset="0.16" stop-color="#FF8A1E"/>
+      <stop offset="0.3" stop-color="#F2EE22"/>
+      <stop offset="0.45" stop-color="#36E06A"/>
+      <stop offset="0.62" stop-color="#22D0F0"/>
+      <stop offset="0.8" stop-color="#3D63FF"/>
+      <stop offset="1" stop-color="#B23CFF"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D7DADF"/>
+      <stop offset="0.48" stop-color="#A3A8AF"/>
+      <stop offset="0.52" stop-color="#8D939A"/>
+      <stop offset="1" stop-color="#BFC3C9"/>
+    </linearGradient>
+    <linearGradient id="facet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E6E8EB"/>
+      <stop offset="1" stop-color="#9CA1A8"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#A97A27"/>
+      <stop offset="1" stop-color="#EBC76B"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-80%" width="140%" height="260%">
+      <feGaussianBlur stdDeviation="4.5"/>
+    </filter>
+    <clipPath id="tile">
+      <rect x="8" y="8" width="112" height="112" rx="26"/>
+    </clipPath>
+  </defs>
+
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
+
+  <g clip-path="url(#tile)">
+  <!-- placa + conector vão de x=12 a x=112 (centro 62); desloca 2 px para centralizar em 64 -->
+  <g transform="translate(2 0)">
+    <!-- halo RGB -->
+    <rect x="12" y="47" width="90" height="34" rx="6" fill="url(#rgb)" filter="url(#glow)" opacity="0.9"/>
+
+    <!-- placa iluminada: aparece nas bordas, na ponta e nos recortes -->
+    <rect x="12" y="48" width="90" height="32" rx="2.5" fill="url(#rgb)"/>
+
+    <!-- dissipador: ponta esquerda reta, recorte trapezoidal grande em cima e embaixo -->
+    <path d="M16 51
+             H32 L39 58 H61 L68 51
+             H100 V77
+             H68 L61 70 H39 L32 77
+             H16 Z" fill="url(#metal)"/>
+
+    <!-- placas escuras dentro dos recortes -->
+    <path d="M44 52 H58 L55 55.5 H41 Z" fill="#6E747B"/>
+    <path d="M41 72.5 H55 L58 76 H44 Z" fill="#6E747B"/>
+
+    <!-- facetas diagonais à direita -->
+    <path d="M70 51 H100 V58 H77 Z" fill="url(#facet)" opacity="0.55"/>
+    <path d="M70 77 H100 V70 H77 Z" fill="#7F858C" opacity="0.45"/>
+    <!-- vinco central -->
+    <path d="M16 64 H100" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="0.8"/>
+    <!-- área lisa onde ficaria o logo -->
+    <rect x="76" y="61" width="20" height="6" rx="1" fill="#FFFFFF" opacity="0.12"/>
+
+    <!-- conector M.2 -->
+    <rect x="102" y="50" width="10" height="28" rx="1" fill="url(#gold)"/>
+    <g stroke="#6E4E16" stroke-opacity="0.6" stroke-width="0.6">
+      <path d="M102 52.5 H112 M102 54.5 H112 M102 56.5 H112 M102 58.5 H112 M102 60.5 H112"/>
+      <path d="M102 67.5 H112 M102 69.5 H112 M102 71.5 H112 M102 73.5 H112 M102 75.5 H112"/>
+    </g>
+    <rect x="104" y="62.5" width="8" height="3" fill="#181818"/>
+  </g>
+  </g>
+
+  <rect x="8.5" y="8.5" width="111" height="111" rx="25.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.08"/>
+</svg>

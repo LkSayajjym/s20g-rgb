@@ -24,7 +24,7 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1180, 780);
   gtk_window_set_title(window, "S20G RGB");
-  gtk_window_set_icon_name(window, "drive-harddisk");
+  gtk_window_set_icon_name(window, "io.github.lksayajjym.s20g_rgb");
 
   // Tema escuro do GTK para os botões da janela combinarem com o app.
   g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",

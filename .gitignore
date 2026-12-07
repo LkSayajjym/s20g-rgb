@@ -49,3 +49,4 @@ app.*.map.json
 
 # Python
 __pycache__/
+/dist/
