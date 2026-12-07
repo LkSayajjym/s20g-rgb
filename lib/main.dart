@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -104,6 +104,8 @@ class _HomePageState extends State<HomePage> {
   String? _error;
 
   RgbState _state = StateStore.load() ?? RgbState.solid(const Rgb(0, 0, 255));
+  // Último estado enviado com sucesso ao SSD (ou o salvo da sessão anterior). É o que o boot grava.
+  RgbState? _applied = StateStore.load();
   final Set<int> _selected = {for (var i = 0; i < ledCount; i++) i};
   bool _live = false;
   bool _boot = false;
@@ -111,7 +113,7 @@ class _HomePageState extends State<HomePage> {
 
   Timer? _debounce;
   bool _applying = false;
-  RgbState? _queued;
+  ({RgbState state, bool quiet})? _queued;
 
   @override
   void dispose() {
@@ -139,21 +141,27 @@ class _HomePageState extends State<HomePage> {
     });
     try {
       _helper?.dispose();
+      _helper = null;
       final h = await HelperClient.start();
+      _helper = h; // atribui já, para que dispose() o encerre mesmo se detect() falhar
       final d = await h.detect();
-      _helper = h;
+      if (!mounted) return;
       _model = d.model;
       _pci = d.pci;
       if (!d.found) {
+        h.dispose(); // não deixa um processo root aberto sem uso
+        _helper = null;
         setState(() => _conn = Conn.notFound);
         return;
       }
       _boot = await h.bootStatus();
+      if (!mounted) return;
       setState(() {
         _conn = Conn.ready;
         _chipOk = d.chip;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _conn = Conn.error;
         _error = '$e';
@@ -173,23 +181,32 @@ class _HomePageState extends State<HomePage> {
   Future<void> _apply(RgbState s, {bool quiet = false}) async {
     final h = _helper;
     if (h == null || _conn != Conn.ready) return;
+    // Pedido explícito (Aplicar/Desligar): descarta a aplicação automática agendada,
+    // senão ela reenviaria a cor anterior logo depois.
+    if (!quiet) _debounce?.cancel();
     if (_applying) {
-      _queued = s;
+      // Um pedido explícito (Aplicar/Desligar) mantém o aviso mesmo se substituir um automático.
+      _queued = (state: s, quiet: quiet && (_queued?.quiet ?? true));
       return;
     }
     _applying = true;
+    var failed = false;
     try {
       await h.apply(s);
       StateStore.save(s);
-      if (!quiet) _toast('Aplicado');
+      _applied = s;
+      if (mounted && !quiet) _toast('Aplicado');
     } catch (e) {
+      failed = true;
+      if (!mounted) return;
       _toast('Erro ao aplicar: $e', error: true);
       if (!h.isAlive) setState(() => _conn = Conn.error);
     } finally {
       _applying = false;
       final q = _queued;
       _queued = null;
-      if (q != null) unawaited(_apply(q, quiet: true));
+      // Depois de uma falha, descarta o pedido da fila: ele falharia igual e repetiria o aviso.
+      if (q != null && !failed) unawaited(_apply(q.state, quiet: q.quiet));
     }
   }
 
@@ -199,17 +216,24 @@ class _HomePageState extends State<HomePage> {
     setState(() => _busy = true);
     try {
       if (on) {
-        await h.bootInstall(_state);
-        _toast('O estado atual será reaplicado ao ligar o PC');
+        final applied = _applied;
+        if (applied == null) {
+          if (mounted) _toast('Aplique uma cor antes de ativar a restauração', error: true);
+          return;
+        }
+        await h.bootInstall(applied);
+        if (mounted) _toast('A última cor aplicada será reaplicada ao ligar o PC');
       } else {
         await h.bootRemove();
-        _toast('Serviço de inicialização removido');
+        if (mounted) _toast('Serviço de inicialização removido');
       }
       _boot = on;
     } catch (e) {
+      if (!mounted) return;
       _toast('Erro: $e', error: true);
+      if (!h.isAlive) setState(() => _conn = Conn.error);
     } finally {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -308,8 +332,9 @@ class _HomePageState extends State<HomePage> {
         state: _state,
         selected: _selected,
         onTap: (i) => setState(() {
-          if (HardwareKeyboard.instance.isControlPressed && !allSelected) {
-            _selected.contains(i) && _selected.length > 1 ? _selected.remove(i) : _selected.add(i);
+          if (HardwareKeyboard.instance.isControlPressed) {
+            // Ctrl+clique alterna o LED na seleção (inclusive a partir de "Todos"), sem esvaziá-la.
+            _selected.contains(i) ? (_selected.length > 1 ? _selected.remove(i) : null) : _selected.add(i);
           } else {
             _selected
               ..clear()
@@ -457,7 +482,12 @@ class _HomePageState extends State<HomePage> {
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFF303030)))),
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
           child: Row(children: [
-            Switch(value: _live, onChanged: (v) => setState(() => _live = v)),
+            Switch(
+                value: _live,
+                onChanged: (v) {
+                  if (!v) _debounce?.cancel();
+                  setState(() => _live = v);
+                }),
             const SizedBox(width: 10),
             const Text('Aplicar enquanto edita'),
             const Spacer(),
@@ -577,13 +607,31 @@ class LedStrip extends StatefulWidget {
 class _LedStripState extends State<LedStrip> with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
   double _t = 0;
-  final _rand = math.Random(7);
-  final _twinkle = List<double>.filled(ledCount, 0);
+  double _offset = 0;
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((d) => setState(() => _t = d.inMicroseconds / 1e6))..start();
+    // Ticker.start() recomeça o tempo do zero; _offset guarda o que já passou,
+    // para a animação continuar de onde parou ao voltar de um efeito estático.
+    _ticker = createTicker((d) => setState(() => _t = _offset + d.inMicroseconds / 1e6));
+    _syncTicker();
+  }
+
+  // Direto (0) e Static (1) não se mexem: sem animação, sem redesenhar a cada quadro.
+  void _syncTicker() {
+    final animated = widget.state.effect > 1;
+    if (animated && !_ticker.isActive) _ticker.start();
+    if (!animated && _ticker.isActive) {
+      _ticker.stop();
+      _offset = _t;
+    }
+  }
+
+  @override
+  void didUpdateWidget(LedStrip old) {
+    super.didUpdateWidget(old);
+    _syncTicker();
   }
 
   @override
@@ -602,8 +650,8 @@ class _LedStripState extends State<LedStrip> with SingleTickerProviderStateMixin
     final pos = s.direction == 0 ? i : ledCount - 1 - i;
     final c = s.colors[i];
     double comet(double head) {
-      final d = (head - pos) % ledCount;
-      return d < 0 ? 0 : math.pow(0.45, d).toDouble();
+      final d = (head - pos) % ledCount; // em Dart, % com divisor positivo nunca é negativo
+      return math.pow(0.45, d).toDouble();
     }
 
     switch (s.effect) {
@@ -633,9 +681,12 @@ class _LedStripState extends State<LedStrip> with SingleTickerProviderStateMixin
         final x = (math.sin(p * math.pi) * 0.5 + 0.5) * (ledCount - 1);
         return _hue(p / 5, math.max(0, 1 - (x - pos).abs() / 1.5));
       case 13:
-        if (_rand.nextDouble() < 0.02) _twinkle[i] = 1;
-        _twinkle[i] = math.max(0, _twinkle[i] - 0.02);
-        return _scale(c, _twinkle[i]);
+        // Depende só do tempo (não da taxa de quadros): cada LED tem ciclos com fase própria
+        // e acende em cerca de 1 a cada 3 ciclos, apagando aos poucos.
+        final x = p * 1.5 + i * 0.618;
+        final cycle = x.floor();
+        final lit = ((cycle * 7919 + i * 104729) % 3) == 0;
+        return _scale(c, lit ? 1 - (x - cycle) : 0);
       default:
         return toColor(c);
     }
@@ -734,6 +785,18 @@ class _ColorEditorState extends State<ColorEditor> {
     widget.onChanged(c);
   }
 
+  /// Aceita 6 dígitos (RRGGBB) ou 3 (RGB, como no CSS); qualquer outra coisa volta ao valor atual.
+  void _submitHex(String s) {
+    if (s.length == 3) s = s.split('').map((d) => '$d$d').join();
+    if (s.length != 6) {
+      _hex.text = hexOf(fromColor(_hsv.toColor()));
+      return;
+    }
+    final v = int.parse(s, radix: 16);
+    final c = Rgb(v >> 16 & 0xFF, v >> 8 & 0xFF, v & 0xFF);
+    if (c != widget.color) _emitRgb(c);
+  }
+
   void _emitRgb(Rgb c) {
     setState(() => _hsv = HSVColor.fromColor(toColor(c)));
     _hex.text = hexOf(c);
@@ -794,10 +857,11 @@ class _ColorEditorState extends State<ColorEditor> {
               FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
               LengthLimitingTextInputFormatter(6),
             ],
-            onSubmitted: (s) {
-              if (s.length != 6) return;
-              final v = int.parse(s, radix: 16);
-              _emitRgb(Rgb(v >> 16 & 0xFF, v >> 8 & 0xFF, v & 0xFF));
+            onSubmitted: _submitHex,
+            // Clicar fora também confirma, em vez de descartar o que foi digitado.
+            onTapOutside: (_) {
+              _submitHex(_hex.text);
+              FocusManager.instance.primaryFocus?.unfocus();
             },
           ),
         ),

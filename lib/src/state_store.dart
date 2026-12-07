@@ -7,7 +7,9 @@ import 'protocol.dart';
 /// O chip do S20G não devolve o estado de forma confiável, então esta é a fonte da verdade do app.
 class StateStore {
   static File get _file {
-    final base = Platform.environment['XDG_CONFIG_HOME'] ?? '${Platform.environment['HOME']}/.config';
+    // Variável vazia ou relativa é inválida pela especificação XDG: usa o padrão.
+    final xdg = Platform.environment['XDG_CONFIG_HOME'] ?? '';
+    final base = xdg.startsWith('/') ? xdg : '${Platform.environment['HOME']}/.config';
     return File('$base/s20g_rgb/state.json');
   }
 

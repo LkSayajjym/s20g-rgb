@@ -7,7 +7,7 @@
 // Este arquivo não depende do Flutter: é usado pelo helper que roda como root.
 
 import 'dart:ffi';
-import 'dart:io' show sleep;
+import 'dart:io' show Directory, File, sleep;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -105,6 +105,36 @@ class RgbState {
       };
 }
 
+/// Um SSD encontrado no sysfs.
+typedef NvmeDisk = ({String device, String model, String pci});
+
+const s20gPci = '0x10ec:0x5765'; // Realtek RTS5765DL
+
+bool isS20g(String model, String pci) => model.toUpperCase().contains('SPECTRIX S20G') && pci == s20gPci;
+
+/// Procura o S20G em /sys/class/nvme pelo modelo e pelo controlador.
+/// O nome /dev/nvmeN não é estável entre boots, então nunca se assume /dev/nvme0.
+NvmeDisk? findS20g({String sysRoot = '/sys/class/nvme'}) {
+  String rd(String p) {
+    try {
+      return File(p).readAsStringSync().trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  final root = Directory(sysRoot);
+  if (!root.existsSync()) return null;
+  final names = root.listSync().map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last).toList()..sort();
+  for (final name in names) {
+    if (!RegExp(r'^nvme[0-9]+$').hasMatch(name)) continue;
+    final model = rd('$sysRoot/$name/model');
+    final pci = '${rd('$sysRoot/$name/device/vendor')}:${rd('$sysRoot/$name/device/device')}';
+    if (isS20g(model, pci)) return (device: '/dev/$name', model: model, pci: pci);
+  }
+  return null;
+}
+
 /// Acesso bruto aos registradores do chip ENE.
 abstract class EneBus {
   Uint8List read(int reg, int len);
@@ -168,18 +198,21 @@ class NvmeEneBus extends EneBus {
 
   static const _adminCmd = 0xC0484E41; // _IOWR('N', 0x41, struct nvme_passthru_cmd)
   static const _oRdonly = 0;
+  static const _oCloexec = 0x80000; // não vaza o fd para processos filhos (systemctl)
   static final _libc = DynamicLibrary.open('libc.so.6');
-  static final _open = _libc.lookupFunction<_OpenC, _OpenD>('open');
-  static final _close = _libc.lookupFunction<_CloseC, _CloseD>('close');
-  static final _ioctl = _libc.lookupFunction<_IoctlC, _IoctlD>('ioctl');
-  static final _errno = _libc.lookupFunction<_ErrnoC, _ErrnoD>('__errno_location');
+  static final _open = _libc.lookupFunction<_OpenC, _OpenD>('open', isLeaf: true);
+  static final _close = _libc.lookupFunction<_CloseC, _CloseD>('close', isLeaf: true);
+  // isLeaf: o ioctl pode bloquear até o timeout de 1 s; aceitável porque só o helper o usa,
+  // num isolate único e sem UI. Em troca o errno lido logo depois não é alterado pela VM.
+  static final _ioctl = _libc.lookupFunction<_IoctlC, _IoctlD>('ioctl', isLeaf: true);
+  static final _errno = _libc.lookupFunction<_ErrnoC, _ErrnoD>('__errno_location', isLeaf: true);
 
   final int _fd;
 
   static NvmeEneBus open(String path) {
     final p = path.toNativeUtf8();
     try {
-      final fd = _open(p, _oRdonly);
+      final fd = _open(p, _oRdonly | _oCloexec);
       if (fd < 0) throw NvmeException('Não foi possível abrir $path (errno ${_errno().value})');
       return NvmeEneBus._(fd);
     } finally {

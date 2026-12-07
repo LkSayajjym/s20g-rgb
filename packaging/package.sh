@@ -2,6 +2,7 @@
 # Gera dist/s20g-rgb_<versão>_amd64.deb e dist/s20g-rgb-<versão>-linux-x64.tar.gz.
 # Uso: packaging/package.sh   (não precisa de root)
 set -euo pipefail
+umask 022 # pastas do pacote em 755, sem escrita para o grupo
 cd "$(dirname "$0")/.."
 
 ID=io.github.lksayajjym.s20g_rgb
@@ -49,6 +50,17 @@ cat > "$ROOT/DEBIAN/postinst" <<'EOF'
 set -e
 update-desktop-database -q /usr/share/applications 2>/dev/null || true
 gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
+# Migra serviços antigos (v1.0.0 em /usr/local/lib, ou cópia em /var/lib) para o helper em /opt.
+UNIT=/etc/systemd/system/s20g-rgb.service
+if [ -f "$UNIT" ] && grep -qE '/usr/local/lib/s20g-rgb|/var/lib/s20g-rgb' "$UNIT"; then
+  # Troca o primeiro ExecStart e apaga os demais (a unit do app só tem um).
+  sed -i -e '0,/^ExecStart=/s|^ExecStart=.*|ExecStart=/opt/s20g-rgb/s20g_helper --boot|' \
+         -e '/^ExecStart=/{/^ExecStart=\/opt\/s20g-rgb\/s20g_helper --boot$/!d}' "$UNIT"
+  grep -q '^TimeoutStartSec=' "$UNIT" || sed -i '0,/^ExecStart=/{/^ExecStart=/a TimeoutStartSec=30
+}' "$UNIT"
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  rm -rf /usr/local/lib/s20g-rgb /var/lib/s20g-rgb
+fi
 exit 0
 EOF
 
@@ -56,14 +68,13 @@ EOF
 cat > "$ROOT/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
-if [ "$1" = remove ] || [ "$1" = purge ]; then
+if [ "$1" = remove ]; then
   if [ -f /etc/systemd/system/s20g-rgb.service ]; then
     systemctl disable s20g-rgb.service >/dev/null 2>&1 || true
     rm -f /etc/systemd/system/s20g-rgb.service
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
-  rm -rf /usr/local/lib/s20g-rgb
-  rm -f /etc/s20g-rgb.json
+  rm -rf /usr/local/lib/s20g-rgb /var/lib/s20g-rgb
 fi
 exit 0
 EOF
@@ -71,6 +82,8 @@ EOF
 cat > "$ROOT/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 set -e
+# O estado salvo é configuração: só some no purge.
+if [ "$1" = purge ]; then rm -f /etc/s20g-rgb.json; fi
 update-desktop-database -q /usr/share/applications 2>/dev/null || true
 gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
 exit 0
@@ -87,7 +100,7 @@ cp -a "$BUNDLE/." "$TDIR/bundle/"
 cp "packaging/$ID.desktop" "packaging/$ID.svg" "packaging/$ID.policy" "$TDIR/share/"
 install -m755 packaging/install.sh packaging/uninstall.sh "$TDIR/"
 cp README.md LICENSE "$TDIR/"
-tar -C "$DIST" -czf "$DIST/${PKG}-${VERSION}-linux-x64.tar.gz" "$(basename "$TDIR")"
+tar --owner=0 --group=0 --numeric-owner -C "$DIST" -czf "$DIST/${PKG}-${VERSION}-linux-x64.tar.gz" "$(basename "$TDIR")"
 rm -rf "$TDIR"
 
 (cd "$DIST" && sha256sum ./*.deb ./*.tar.gz > SHA256SUMS)

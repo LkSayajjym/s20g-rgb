@@ -54,17 +54,18 @@ Baixe o pacote na página de [Releases](https://github.com/LkSayajjym/s20g-rgb/r
 **Ubuntu / Debian (`.deb`)**
 
 ```bash
-sudo apt install ./s20g-rgb_1.0.0_amd64.deb
+sudo apt install ./s20g-rgb_1.1.0_amd64.deb
 ```
 
 Depois é só procurar **S20G RGB** no menu de apps (ou rodar `s20g-rgb`).
 Para remover: `sudo apt remove s20g-rgb` — também apaga o serviço de inicialização, se ativado.
+Para apagar também a cor salva em `/etc/s20g-rgb.json`: `sudo apt purge s20g-rgb`.
 
 **Outras distros (`.tar.gz`)**
 
 ```bash
-tar -xzf s20g-rgb-1.0.0-linux-x64.tar.gz
-cd s20g-rgb-1.0.0-linux-x64
+tar -xzf s20g-rgb-1.1.0-linux-x64.tar.gz
+cd s20g-rgb-1.1.0-linux-x64
 sudo ./install.sh      # para remover: sudo ./uninstall.sh
 ```
 
@@ -106,17 +107,23 @@ packaging/package.sh
 
 Script Python independente, sem dependências:
 
+O script usa `/dev/nvme0` por padrão (veja qual é o seu com `cat /sys/class/nvme/nvme*/model`).
+
 ```bash
 sudo python3 tools/s20g_cor.py 0 0 255                # azul fixo
 sudo python3 tools/s20g_cor.py 255 0 0 breathing 1    # efeito, velocidade
 sudo python3 tools/s20g_cor.py 0 0 0 rainbow 0 1      # efeito, velocidade, direção
+sudo python3 tools/s20g_cor.py 0 0 255 /dev/nvme1     # se o S20G não for o nvme0
 ```
 
-O helper também aplica um estado salvo em JSON (é o que o serviço de boot usa):
+O helper também reaplica o estado salvo em `/etc/s20g-rgb.json` (é o que o serviço de boot usa).
+Ele localiza o S20G sozinho pelo sysfs, sem depender de `/dev/nvme0`:
 
 ```bash
-sudo ./build/helper/s20g_helper --apply estado.json
+sudo ./build/helper/s20g_helper --boot
 ```
+
+Para rodar o app pela pasta do projeto sem empacotar, use `S20G_DEV=1 flutter run -d linux`.
 
 ## Como funciona
 

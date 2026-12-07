@@ -5,12 +5,16 @@ set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "Rode com sudo: sudo ./uninstall.sh"; exit 1; }
 
 ID=io.github.lksayajjym.s20g_rgb
+if dpkg-query -W -f='${Status}' s20g-rgb 2>/dev/null | grep -q 'install ok installed'; then
+  echo "O S20G RGB foi instalado pelo .deb. Remova com: sudo apt remove s20g-rgb"
+  exit 1
+fi
 if [ -f /etc/systemd/system/s20g-rgb.service ]; then
   systemctl disable s20g-rgb.service 2>/dev/null || true
   rm -f /etc/systemd/system/s20g-rgb.service
   systemctl daemon-reload 2>/dev/null || true
 fi
-rm -rf /opt/s20g-rgb /usr/local/lib/s20g-rgb
+rm -rf /opt/s20g-rgb /usr/local/lib/s20g-rgb /var/lib/s20g-rgb
 rm -f /etc/s20g-rgb.json /usr/bin/s20g-rgb \
   "/usr/share/applications/$ID.desktop" \
   "/usr/share/icons/hicolor/scalable/apps/$ID.svg" \
